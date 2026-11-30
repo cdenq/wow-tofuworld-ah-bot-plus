@@ -1759,14 +1759,16 @@ void AuctionHouseBot::AddNewAuctionBuyerBotBid(std::vector<Player*> AHBPlayers, 
         // price table was built) get UINT32_MAX, which behaves the same as "not sold by a vendor"
         bool preventedOverpayingForVendorItem = false;
         uint32 vendorSellPrice = prototype->ItemId < vendorItemsPrices.size() ? vendorItemsPrices[prototype->ItemId] : UINT32_MAX;
-        if (PreventOverpayingForVendorItems && vendorSellPrice > 0)
+        // Tofu: compare the whole stack against the per-item vendor cost times the stack count. A cost of 0 (free at a vendor) blocks every purchase.
+        if (PreventOverpayingForVendorItems && vendorSellPrice != UINT32_MAX)
         {
-            if (doBuyout && auction->buyout > vendorSellPrice)
+            uint64 vendorStackCost = (uint64)vendorSellPrice * pItem->GetCount();
+            if (doBuyout && auction->buyout > vendorStackCost)
             {
                 doBuyout = false;
                 preventedOverpayingForVendorItem = true;
             }
-            if (doBid && calcBidAmount > vendorSellPrice)
+            if (doBid && calcBidAmount > vendorStackCost)
             {
                 doBid = false;
                 preventedOverpayingForVendorItem = true;
@@ -2595,14 +2597,16 @@ void AuctionHouseBot::PopulateVendorItemsPrices()
     // Size by max entry + 1 so the highest entry itself is a valid index
     vendorItemsPrices = std::vector<uint32>(maxItemID + 1, UINT32_MAX);
 
-    QueryResult result = WorldDatabase.Query("SELECT v.entry, MIN(v.SellPrice) AS SellPrice FROM item_template v JOIN npc_vendor p ON v.entry = p.item WHERE v.class != {} GROUP BY v.entry", ITEM_CLASS_TRADE_GOODS);
+    // Tofu: only vendors that sell for gold (ExtendedCost 0) count, and the cap is what a player pays per item there (BuyPrice / BuyCount), so token-only items are not capped and no vendor item can be resold to the bot at a profit. Trade Goods are no longer skipped.
+    QueryResult result = WorldDatabase.Query("SELECT v.entry, CAST(MIN(FLOOR(GREATEST(v.BuyPrice, 0) / GREATEST(v.BuyCount, 1))) AS UNSIGNED) AS VendorCost FROM item_template v JOIN npc_vendor p ON v.entry = p.item WHERE p.ExtendedCost = 0 GROUP BY v.entry");
     if (result)
     {
         do
         {
             Field* pFields = result->Fetch();
             uint32_t itemID = pFields[0].Get<uint32>();
-            uint32_t itemPrice = pFields[1].Get<uint32>();
+            uint64 itemCost = pFields[1].Get<uint64>();
+            uint32_t itemPrice = itemCost >= UINT32_MAX ? UINT32_MAX - 1 : uint32_t(itemCost);
             if (itemID < vendorItemsPrices.size())
                 vendorItemsPrices[itemID] = itemPrice;
         } while (result->NextRow());
