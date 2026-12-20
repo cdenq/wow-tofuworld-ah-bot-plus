@@ -284,26 +284,42 @@ uint32 AuctionHouseBot::GetStackSizeForItem(ItemTemplate const* itemProto) const
         return 1;
 }
 
-void AuctionHouseBot::CalculateItemValue(ItemTemplate const* itemProto, uint64& outBidPrice, uint64& outBuyoutPrice)
+// Tofu: buyout and bid variations of an override price, shared by the buyer-only list and CompleteItemValueOverride
+void AuctionHouseBot::ApplyOverrideValueVariations(uint64 overrideValue, uint64& outBidPrice, uint64& outBuyoutPrice)
 {
+    outBuyoutPrice = overrideValue;
+    if (CompleteItemValueOverrideDoApplyBuyoutVariations == true)
+        outBuyoutPrice = urand(outBuyoutPrice * (1.0f - BuyoutVariationReducePercent), outBuyoutPrice * (1.0f + BuyoutVariationAddPercent));
+
+    if (CompleteItemValueOverrideDoApplyBidVariations == true)
+    {
+        float sellVarianceBidPriceTopPercent = 1.0f - BidVariationHighReducePercent;
+        float sellVarianceBidPriceBottomPercent = 1.0f - BidVariationLowReducePercent;
+        outBidPrice = urand(sellVarianceBidPriceBottomPercent * outBuyoutPrice, sellVarianceBidPriceTopPercent * outBuyoutPrice);
+    }
+    else
+        outBidPrice = outBuyoutPrice;
+}
+
+void AuctionHouseBot::CalculateItemValue(ItemTemplate const* itemProto, uint64& outBidPrice, uint64& outBuyoutPrice, bool forBuyer)
+{
+    // Tofu: the buyer values an item from the buyer-only list first, so seller prices can move without changing what the buyer pays
+    if (forBuyer == true)
+    {
+        auto buyerIt = BuyerValueOverrideItemListByItemID.find(itemProto->ItemId);
+        if (buyerIt != BuyerValueOverrideItemListByItemID.end())
+        {
+            ApplyOverrideValueVariations(buyerIt->second, outBidPrice, outBuyoutPrice);
+            return;
+        }
+    }
+
     if (CompleteItemValueOverrideEnabled == true)
     {
         auto it = CompleteItemValueOverrideItemListByItemID.find(itemProto->ItemId);
         if (it != CompleteItemValueOverrideItemListByItemID.end())
         {
-            outBuyoutPrice = it->second;
-            if (CompleteItemValueOverrideDoApplyBuyoutVariations == true)
-                outBuyoutPrice = urand(outBuyoutPrice * (1.0f - BuyoutVariationReducePercent), outBuyoutPrice * (1.0f + BuyoutVariationAddPercent));
-
-            if (CompleteItemValueOverrideDoApplyBidVariations == true)
-            {
-                float sellVarianceBidPriceTopPercent = 1.0f - BidVariationHighReducePercent;
-                float sellVarianceBidPriceBottomPercent = 1.0f - BidVariationLowReducePercent;
-                outBidPrice = urand(sellVarianceBidPriceBottomPercent * outBuyoutPrice, sellVarianceBidPriceTopPercent * outBuyoutPrice);
-            }
-            else
-                outBidPrice = outBuyoutPrice;
-
+            ApplyOverrideValueVariations(it->second, outBidPrice, outBuyoutPrice);
             return;
         }
     }
@@ -1724,7 +1740,7 @@ void AuctionHouseBot::AddNewAuctionBuyerBotBid(std::vector<Player*> AHBPlayers, 
         // Calculate a potential price for the item
         uint64 willingToSpendPerItemPrice = 0;
         uint64 discardBidPrice = 0;
-        CalculateItemValue(prototype, discardBidPrice, willingToSpendPerItemPrice);
+        CalculateItemValue(prototype, discardBidPrice, willingToSpendPerItemPrice, true); // Tofu: buyer valuation
         willingToSpendPerItemPrice = (uint64)((float)willingToSpendPerItemPrice * BuyingBotAcceptablePriceModifier);
         uint64 willingToPayForStackPrice = willingToSpendPerItemPrice * pItem->GetCount();
 
@@ -1967,6 +1983,9 @@ void AuctionHouseBot::InitializeConfiguration()
     AddItemValuePairsToItemIDMap(CompleteItemValueOverrideItemListByItemID, sConfigMgr->GetOption<std::string>("AuctionHouseBot.CompleteItemValueOverride.Items", ""));
     CompleteItemValueOverrideDoApplyBidVariations = sConfigMgr->GetOption<bool>("AuctionHouseBot.CompleteItemValueOverride.DoApplyBidVariations", false);
     CompleteItemValueOverrideDoApplyBuyoutVariations = sConfigMgr->GetOption<bool>("AuctionHouseBot.CompleteItemValueOverride.DoApplyBuyoutVariations", false);
+    // Tofu: buyer-only value overrides, rebuilt on every load so .ahbot reload takes changed prices
+    BuyerValueOverrideItemListByItemID.clear();
+    AddItemValuePairsToItemIDMap(BuyerValueOverrideItemListByItemID, sConfigMgr->GetOption<std::string>("AuctionHouseBot.Buyer.ValueOverride.Items", ""));
 
     // Buyer & Seller core properties
     SetCyclesBetweenBuyOrSell();

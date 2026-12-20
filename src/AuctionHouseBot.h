@@ -138,6 +138,8 @@ private:
     uint32 MaxBuyoutPriceInCopper;
     bool CompleteItemValueOverrideEnabled;
     std::unordered_map<uint32, uint64> CompleteItemValueOverrideItemListByItemID;
+    // Tofu: buyer-only prices (AuctionHouseBot.Buyer.ValueOverride.Items); the buyer checks this list before CompleteItemValueOverride.Items
+    std::unordered_map<uint32, uint64> BuyerValueOverrideItemListByItemID;
     bool CompleteItemValueOverrideDoApplyBidVariations;
     bool CompleteItemValueOverrideDoApplyBuyoutVariations;
     float BuyoutVariationReducePercent;
@@ -359,7 +361,8 @@ public:
     const char* GetQualityName(ItemQualities quality);
     const char* GetCategoryName(ItemClass category);
     uint32 GetStackSizeForItem(ItemTemplate const* itemProto) const;
-    void CalculateItemValue(ItemTemplate const* itemProto, uint64& outBidPrice, uint64& outBuyoutPrice);
+    void CalculateItemValue(ItemTemplate const* itemProto, uint64& outBidPrice, uint64& outBuyoutPrice, bool forBuyer = false);
+    void ApplyOverrideValueVariations(uint64 overrideValue, uint64& outBidPrice, uint64& outBuyoutPrice);
     void PopulateItemDropChances();
     void PopulateItemDropChancesForCategoryAndQuality(ItemClass category, std::string qualities);
     void InitializeAdvancedListingRuleUseDropRatesTiers();

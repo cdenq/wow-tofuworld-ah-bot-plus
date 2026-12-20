@@ -303,6 +303,18 @@ AuctionHouseBot.Neutral.MaxItems = 15000
 #        bid against, within the acceptable price range the buyer bot was willing
 #        to pay
 #    Default: false
+#
+#    AuctionHouseBot.Buyer.ValueOverride.Items
+#        Comma separated list of items in the format of "itemID:PriceCopper",
+#        used only by the buyer bot to value player auctions. An item in this
+#        list is valued at this price instead of its
+#        CompleteItemValueOverride.Items price or its calculated price, then
+#        AcceptablePriceModifier and the vendor price check apply as usual. The
+#        CompleteItemValueOverride.DoApply*Variations settings apply to it.
+#        The seller never reads this list, so seller prices can change without
+#        changing what the buyer pays. Empty means the buyer values items
+#        exactly as the seller does.
+#    Default: "" (empty)
 ###############################################################################
 
 AuctionHouseBot.Buyer.Enabled = false
@@ -311,6 +323,7 @@ AuctionHouseBot.Buyer.AcceptablePriceModifier = 1
 AuctionHouseBot.Buyer.AlwaysBidMaxCalculatedPrice = false
 AuctionHouseBot.Buyer.PreventOverpayingForVendorItems = true
 AuctionHouseBot.Buyer.BidAgainstPlayers = false
+AuctionHouseBot.Buyer.ValueOverride.Items = 
 
 ###############################################################################
 #    AuctionHouseBot.ListProportion.Category*.Quality*
